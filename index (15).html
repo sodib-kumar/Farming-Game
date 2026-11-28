@@ -1,0 +1,2522 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,user-scalable=no"
+    />
+    <title>Village Life Simulator</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      body {
+        margin: 0;
+        background: #1d2a12;
+        font-family: system-ui, sans-serif;
+        overflow: hidden;
+        color: #fff;
+        touch-action: none;
+      }
+      canvas {
+        display: block;
+      }
+      #hud {
+        position: fixed;
+        top: 6px;
+        left: 6px;
+        right: 6px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        pointer-events: none;
+        font-size: 13px;
+      }
+      .p {
+        background: rgba(20, 30, 15, 0.75);
+        padding: 5px 9px;
+        border-radius: 8px;
+      }
+      #bar {
+        height: 8px;
+        width: 80px;
+        background: #432;
+        border-radius: 4px;
+        display: inline-block;
+        vertical-align: middle;
+        overflow: hidden;
+      }
+      #bar i {
+        display: block;
+        height: 100%;
+        background: #7c3;
+      }
+      #dock {
+        position: fixed;
+        bottom: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        gap: 4px;
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+        border: 0;
+        border-radius: 8px;
+        padding: 6px 10px;
+        background: #3d6b2a;
+        color: #fff;
+        margin: 1px;
+      }
+      button:hover {
+        background: #4f8a38;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      #hint {
+        position: fixed;
+        bottom: 50px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: rgba(0, 0, 0, 0.65);
+        padding: 4px 12px;
+        border-radius: 14px;
+        font-size: 13px;
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      #toast {
+        position: fixed;
+        top: 60px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #f4ecd2;
+        color: #2b2415;
+        padding: 6px 14px;
+        border-radius: 10px;
+        opacity: 0;
+        transition: opacity 0.3s;
+        pointer-events: none;
+        font-size: 14px;
+        text-align: center;
+      }
+      #menu {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.5);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        touch-action: auto;
+      }
+      #box {
+        background: #f4ecd2;
+        color: #2b2415;
+        width: min(600px, 94vw);
+        max-height: 84vh;
+        overflow: auto;
+        border-radius: 12px;
+        padding: 14px;
+        touch-action: pan-y;
+        user-select: text;
+      }
+      .r {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 4px 0;
+        border-bottom: 1px solid #d8cba0;
+        gap: 6px;
+        font-size: 14px;
+      }
+      #joy,
+      #act,
+      #cancel {
+        position: fixed;
+        display: none;
+      }
+      #joy {
+        left: 14px;
+        bottom: 64px;
+        width: 110px;
+        height: 110px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.2);
+      }
+      #knob {
+        position: absolute;
+        left: 35px;
+        top: 35px;
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.55);
+      }
+      #act {
+        right: 16px;
+        bottom: 70px;
+        width: 84px;
+        height: 84px;
+        border-radius: 50%;
+        font-size: 26px;
+        background: rgba(214, 87, 59, 0.85);
+      }
+      #cancel {
+        right: 16px;
+        top: 60px;
+      }
+      @media (pointer: coarse) {
+        #joy,
+        #act {
+          display: block;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="hud">
+      <span class="p" id="h1"></span><span class="p" id="h2"></span
+      ><span class="p"
+        >⚡<span id="bar"><i id="bi"></i></span> <span id="h3"></span></span
+      ><span class="p" id="h4"></span>
+    </div>
+    <div id="hint"></div>
+    <div id="toast"></div>
+    <div id="dock"></div>
+    <div id="joy"><div id="knob"></div></div>
+    <button id="act">E</button
+    ><button id="cancel" onclick="S.ghost = null">✖ Cancel build</button>
+    <div id="menu"><div id="box"></div></div>
+    <script>
+      const T = 32,
+        MW = 60,
+        MH = 40,
+        $ = (i) => document.getElementById(i),
+        C = $("c"),
+        X = C.getContext("2d"),
+        box = $("box"),
+        menu = $("menu");
+      let Z = 1;
+      function rs() {
+        C.width = innerWidth;
+        C.height = innerHeight;
+        Z = Math.max(0.7, Math.min(1.25, innerWidth / 900));
+      }
+      rs();
+      onresize = rs;
+      // ---------- data ----------
+      const CR = {};
+      [
+        ["rice", "Rice", "🌾", 20, 5, 70, 8, 12],
+        ["wheat", "Wheat", "🌾", 18, 4, 60, 7, 12],
+        ["potato", "Potato", "🥔", 25, 4, 50, 8, 15],
+        ["tomato", "Tomato", "🍅", 30, 3, 80, 6, 22],
+        ["eggplant", "Eggplant", "🍆", 28, 3, 70, 6, 20],
+        ["chili", "Chili", "🌶️", 22, 3, 60, 4, 35],
+        ["cucumber", "Cucumber", "🥒", 20, 2, 80, 6, 14],
+        ["pumpkin", "Pumpkin", "🎃", 35, 5, 40, 4, 45],
+        ["corn", "Corn", "🌽", 22, 4, 55, 6, 18],
+      ].forEach(
+        (a) =>
+          (CR[a[0]] = {
+            n: a[1],
+            e: a[2],
+            b: a[3],
+            d: a[4],
+            w: a[5],
+            y: a[6],
+            s: a[7],
+          }),
+      );
+      const IT = {};
+      Object.keys(CR).forEach(
+        (k) => (IT[k] = { n: CR[k].n, e: CR[k].e, p: CR[k].s }),
+      );
+      [
+        ["egg", "Egg", "🥚", 12],
+        ["pegg", "Pigeon egg", "🥚", 16],
+        ["degg", "Duck egg", "🥚", 18],
+        ["milk", "Cow milk", "🥛", 50],
+        ["gmilk", "Goat milk", "🍼", 60],
+        ["fruit", "Fruit", "🥭", 20],
+        ["packrice", "Packaged rice", "🍚", 21],
+        ["flour", "Flour bag", "🛍️", 24],
+        ["bottle", "Milk bottle", "🧴", 85],
+        ["eggpack", "Egg tray (6)", "📦", 90],
+        ["manure", "Compost", "🌿", 25],
+      ].forEach((a) => (IT[a[0]] = { n: a[1], e: a[2], p: a[3] }));
+      const NAME = (k) =>
+        k.startsWith("s_")
+          ? CR[k.slice(2)].n + " seeds"
+          : k === "pfeed"
+            ? "Poultry feed"
+            : k === "fodder"
+              ? "Cattle fodder"
+              : IT[k]
+                ? IT[k].n
+                : k;
+      const AN = {
+        coop: {
+          n: "Chicken",
+          e: "🐔",
+          price: 250,
+          sell: 180,
+          cap: 10,
+          prod: "egg",
+          rate: 0.8,
+          feed: "pfeed",
+          lb: "Chicken coop",
+        },
+        pigeon: {
+          n: "Pigeon",
+          e: "🕊️",
+          price: 200,
+          sell: 150,
+          cap: 12,
+          prod: "pegg",
+          rate: 0.5,
+          feed: "pfeed",
+          lb: "Pigeon house",
+        },
+        duck: {
+          n: "Duck",
+          e: "🦆",
+          price: 300,
+          sell: 220,
+          cap: 8,
+          prod: "degg",
+          rate: 0.7,
+          feed: "pfeed",
+          lb: "Duck shelter",
+        },
+        cow: {
+          n: "Cow",
+          e: "🐄",
+          price: 6000,
+          sell: 4500,
+          cap: 4,
+          prod: "milk",
+          rate: 3,
+          feed: "fodder",
+          lb: "Cow barn",
+        },
+        goat: {
+          n: "Goat",
+          e: "🐐",
+          price: 3500,
+          sell: 2600,
+          cap: 5,
+          prod: "gmilk",
+          rate: 1.5,
+          feed: "fodder",
+          lb: "Goat shed",
+        },
+        pig: {
+          n: "Pig",
+          e: "🐖",
+          price: 3500,
+          sell: 2800,
+          cap: 5,
+          prod: "manure",
+          rate: 1,
+          feed: "fodder",
+          lb: "Pig barn",
+        },
+        horse: {
+          n: "Horse",
+          e: "🐎",
+          price: 12000,
+          sell: 9000,
+          cap: 3,
+          prod: null,
+          rate: 0,
+          feed: "fodder",
+          lb: "Horse barn",
+        },
+      };
+      const APAL = {
+        coop: ["#d6b98a", "#8a5a30"],
+        pigeon: ["#e8e2d0", "#7b6f8a"],
+        duck: ["#cfd8a8", "#6f8a3a"],
+        cow: ["#b8473a", "#5a2a22"],
+        goat: ["#b79a6a", "#6a4a2a"],
+        pig: ["#c9a89a", "#7a4a3a"],
+        horse: ["#7a5a3a", "#3b2a1c"],
+      };
+      const BD = {
+        coop: ["Chicken coop + fenced yard", "🐔", 4, 5, 1000, "#c58b4e"],
+        pigeon: ["Pigeon house + yard", "🕊️", 4, 5, 800, "#d8d2c0"],
+        duck: ["Duck shelter + pond yard", "🦆", 4, 5, 1100, "#9bb56a"],
+        cow: ["Cow barn + paddock", "🐄", 6, 5, 3500, "#b36a45"],
+        goat: ["Goat shed + paddock", "🐐", 5, 5, 2400, "#a98258"],
+        pig: ["Pig barn + pen", "🐖", 5, 5, 3000, "#c9a89a"],
+        horse: ["Horse barn + paddock", "🐎", 6, 5, 5000, "#7a5a3a"],
+        store: ["Storage building (+100 slots)", "📦", 3, 2, 1500, "#8d8f95"],
+        gh: ["Vegetable greenhouse (grows 1.5x)", "🥬", 3, 3, 3000, "#bfe3e8"],
+        rice: ["Rice & flour mill", "🏭", 3, 2, 6000, "#a6a39a"],
+        dairy: ["Dairy & egg packing", "🥛", 3, 2, 5000, "#7fa6c9"],
+        shop: ["Small grocery (৳250/day)", "🏪", 3, 2, 8000, "#e0b84f"],
+        farm: ["Large farmhouse (+20 energy)", "🏡", 4, 3, 12000, "#c46a4a"],
+        house: ["Village house (৳120/day rent)", "🏘️", 3, 2, 4000, "#d9573b"],
+      };
+      const PR = [
+        ["rice", "rice", "packrice", 1],
+        ["rice", "wheat", "flour", 1],
+        ["dairy", "milk", "bottle", 1],
+        ["dairy", "gmilk", "bottle", 1],
+        ["dairy", "egg", "eggpack", 6],
+      ];
+      const AC = [
+        ["First harvest", () => S.st.h >= 1, 300],
+        ["Collect 10 eggs", () => S.st.eggs >= 10, 300],
+        ["Own 10 chickens", () => cnt("coop") >= 10, 800],
+        ["Build a pigeon house", () => S.bl.some((b) => b.t === "pigeon"), 500],
+        ["Purchase a cow", () => cnt("cow") >= 1, 1000],
+        [
+          "Own 3 farming buildings",
+          () =>
+            S.bl.filter((b) => AN[b.t] || b.t === "gh" || b.t === "store")
+              .length >= 3,
+          1000,
+        ],
+        ["Earn ৳50,000 from sales", () => S.st.earn >= 50000, 3000],
+        ["Open a rice mill", () => S.bl.some((b) => b.t === "rice"), 2000],
+        ["Hire your first worker", () => S.work >= 1, 1000],
+        [
+          "Village farming tycoon (net worth ৳200,000)",
+          () => worth() >= 200000,
+          10000,
+        ],
+      ];
+      // ---------- world ----------
+      const R = (() => {
+        let s = 7;
+        return () => (s = (s * 16807) % 2147483647) / 2147483647;
+      })();
+      const ix = (x, y) => y * MW + x,
+        tt = new Uint8Array(MW * MH),
+        base = new Uint8Array(MW * MH),
+        solid = new Uint8Array(MW * MH);
+      const rx = (y) => Math.round(53 + 2 * Math.sin(y / 4));
+      const PAL = [
+        ["#f2ead3", "#d9573b"],
+        ["#e9e0c0", "#b9503a"],
+        ["#dde6d6", "#c8643f"],
+        ["#f1dcc2", "#a9463a"],
+      ];
+      const ST = [
+        ["home", 5, 5, 4, 3, "Your House", "🏠"],
+        ["market", 36, 23, 4, 2, "Village Market", "🧺"],
+        ["seed", 41, 23, 3, 2, "Seed Shop", "🌱"],
+        ["animal", 45, 23, 3, 2, "Animal Shop", "🐄"],
+        ["feed", 36, 27, 3, 2, "Feed Shop", "🌾"],
+        ["constr", 40, 27, 3, 2, "Construction Shop", "🔨"],
+        ["general", 44, 27, 3, 2, "General Store", "🛒"],
+      ].map((a, i) => ({
+        k: a[0],
+        x: a[1],
+        y: a[2],
+        w: a[3],
+        h: a[4],
+        n: a[5],
+        ic: a[6],
+        pal: PAL[i % 4],
+      }));
+      const DH = [
+        [24, 24],
+        [16, 26],
+        [22, 31],
+        [3, 24],
+        [12, 32],
+        [47, 14],
+        [47, 34],
+        [38, 34],
+        [26, 6],
+      ].map((a, i) => ({ x: a[0], y: a[1], w: 3, h: 2, pal: PAL[i % 4] }));
+      const FTP = [
+          [2, 3],
+          [2, 12],
+          [4, 15],
+          [28, 8],
+          [28, 14],
+          [48, 3],
+          [33, 36],
+          [10, 37],
+          [2, 36],
+          [27, 28],
+        ],
+        TR = [];
+      for (let y = 0; y < MH; y++)
+        for (let x = 0; x < MW; x++) {
+          let t = 0;
+          if (
+            y === 19 ||
+            y === 20 ||
+            ((x === 30 || x === 31) && y > 19) ||
+            (x >= 7 && x <= 8 && y >= 8 && y <= 19) ||
+            (x >= 33 && x <= 49 && y >= 22 && y <= 31) ||
+            (y >= 24 && y <= 25 && x >= 31 && x <= 33)
+          )
+            t = 1;
+          const r = rx(y);
+          if (x >= r && x <= r + 2) t = y === 19 || y === 20 ? 5 : 2;
+          else if (x === r - 1 || x === r + 3) t = t || 3;
+          if (
+            ((x - 8) / 3.5) ** 2 + ((y - 31) / 2.5) ** 2 < 1 ||
+            ((x - 45) / 3.5) ** 2 + ((y - 7) / 2.5) ** 2 < 1
+          )
+            t = 2;
+          if (x >= 14 && x <= 28 && y >= 35 && y <= 38) t = x === 21 ? 1 : 6;
+          tt[ix(x, y)] = t;
+          if (t === 2) base[ix(x, y)] = 1;
+        }
+      const mk = (o, v) => {
+        for (let i = 0; i < o.w; i++)
+          for (let j = 0; j < o.h; j++) solid[ix(o.x + i, o.y + j)] = v;
+      };
+      ST.concat(DH).forEach((o) => mk(o, 1));
+      ST.concat(DH).forEach((o) => {
+        for (let i = 0; i < o.w; i++)
+          for (let j = 0; j < o.h; j++) base[ix(o.x + i, o.y + j)] = 1;
+      });
+      FTP.forEach((p, i) => {
+        TR.push({ x: p[0], y: p[1], f: i });
+        base[ix(p[0], p[1])] = 1;
+      });
+      for (let n = 0; n < 160 && TR.length < 110; n++) {
+        const x = Math.floor(R() * MW),
+          y = Math.floor(R() * MH);
+        if (
+          tt[ix(x, y)] ||
+          base[ix(x, y)] ||
+          (x >= 9 && x <= 43 && y >= 2 && y <= 18) ||
+          ST.concat(DH).some(
+            (o) =>
+              x >= o.x - 1 && x <= o.x + o.w && y >= o.y - 1 && y <= o.y + o.h,
+          )
+        )
+          continue;
+        TR.push({ x, y, f: -1, v: Math.floor(R() * 4) });
+        base[ix(x, y)] = 1;
+      }
+      const G = document.createElement("canvas");
+      G.width = MW * T;
+      G.height = MH * T;
+      (function () {
+        const g = G.getContext("2d"),
+          N = (x, y) =>
+            Math.sin(x * 0.55) * Math.cos(y * 0.47) +
+            Math.sin(x * 0.13 + y * 0.21) * 1.2 +
+            Math.sin((x + y) * 0.9) * 0.3;
+        for (let y = 0; y < MH; y++)
+          for (let x = 0; x < MW; x++) {
+            const t = tt[ix(x, y)],
+              px = x * T,
+              py = y * T,
+              n = N(x, y);
+            g.fillStyle =
+              t === 0
+                ? `hsl(${84 + n * 5 + R() * 6},${40 + n * 4}%,${40 + n * 3 + R() * 5}%)`
+                : t === 1
+                  ? `hsl(${30 + n * 2},${34 + R() * 6}%,${52 + n * 2 + R() * 4}%)`
+                  : t === 2
+                    ? `hsl(${198 + n * 3},50%,${38 + n * 3 + R() * 5}%)`
+                    : t === 3
+                      ? `hsl(44,40%,${68 + R() * 6}%)`
+                      : t === 5
+                        ? "#8a6a43"
+                        : "#8d9c63";
+            g.fillRect(px, py, T + 1, T + 1);
+            if (t === 0) {
+              for (let k = 0; k < 5; k++) {
+                const a = px + R() * T,
+                  b = py + R() * T;
+                g.strokeStyle =
+                  R() < 0.5 ? "rgba(50,100,25,.55)" : "rgba(130,170,60,.5)";
+                g.lineWidth = 1;
+                g.beginPath();
+                g.moveTo(a, b);
+                g.lineTo(a + (R() - 0.5) * 3, b - 3 - R() * 4);
+                g.stroke();
+              }
+              if (R() < 0.05) {
+                g.fillStyle = ["#fff", "#ffd84a", "#f08ab0"][
+                  Math.floor(R() * 3)
+                ];
+                g.fillRect(px + R() * 28, py + R() * 28, 2, 2);
+              }
+              if (R() < 0.03) {
+                g.fillStyle = "rgba(90,90,80,.7)";
+                g.beginPath();
+                g.ellipse(px + R() * 28, py + R() * 28, 2.5, 1.6, 0, 0, 7);
+                g.fill();
+              }
+              if (n > 0.9 && R() < 0.5) {
+                g.fillStyle = "rgba(120,100,50,.25)";
+                g.fillRect(px + R() * 20, py + R() * 20, 10, 6);
+              }
+            }
+            if (t === 1) {
+              for (let k = 0; k < 6; k++) {
+                g.fillStyle =
+                  R() < 0.5 ? "rgba(110,70,30,.25)" : "rgba(240,210,160,.3)";
+                g.fillRect(px + R() * 30, py + R() * 30, 2 + R() * 3, 1.5);
+              }
+              if (y === 19 || y === 20) {
+                g.fillStyle = "rgba(90,60,30,.18)";
+                g.fillRect(px, py + (y === 19 ? 9 : 20), T, 3);
+              }
+            }
+            if (t === 2) {
+              g.strokeStyle = "rgba(255,255,255,.28)";
+              g.lineWidth = 1;
+              g.beginPath();
+              const a = px + R() * 14;
+              g.moveTo(a, py + 8 + R() * 14);
+              g.quadraticCurveTo(
+                a + 6,
+                py + 5 + R() * 14,
+                a + 14,
+                py + 9 + R() * 14,
+              );
+              g.stroke();
+              if (R() < 0.04) {
+                g.fillStyle = "#4f9a4a";
+                g.beginPath();
+                g.ellipse(px + 16, py + 16, 5, 3.5, 0, 0, 7);
+                g.fill();
+                g.fillStyle = "#f7b3d0";
+                g.fillRect(px + 15, py + 14, 3, 3);
+              }
+            }
+            if (t === 3 && R() < 0.3) {
+              g.fillStyle = "rgba(120,100,60,.4)";
+              g.fillRect(px + R() * 28, py + R() * 28, 2, 2);
+            }
+            if (t === 5) {
+              g.strokeStyle = "#5a4128";
+              for (let i = 4; i < T; i += 8) {
+                g.beginPath();
+                g.moveTo(px, py + i);
+                g.lineTo(px + T, py + i);
+                g.stroke();
+              }
+            }
+            if (t === 6) {
+              g.fillStyle = "rgba(120,170,190,.45)";
+              g.fillRect(px + 1, py + 1, T - 2, T - 2);
+              g.strokeStyle = "#4c9a35";
+              g.lineWidth = 1.3;
+              for (let a = 5; a < T; a += 9)
+                for (let b = 9; b < T; b += 9) {
+                  g.beginPath();
+                  g.moveTo(px + a, py + b);
+                  g.lineTo(px + a - 1, py + b - 6);
+                  g.moveTo(px + a, py + b);
+                  g.lineTo(px + a + 2, py + b - 5);
+                  g.stroke();
+                }
+            }
+          }
+        for (let y = 0; y < MH; y++)
+          for (let x = 0; x < MW; x++)
+            if (tt[ix(x, y)] === 2)
+              [
+                [1, 0],
+                [-1, 0],
+                [0, 1],
+                [0, -1],
+              ].forEach((a) => {
+                const u = x + a[0],
+                  v = y + a[1];
+                if (
+                  u < 0 ||
+                  v < 0 ||
+                  u >= MW ||
+                  v >= MH ||
+                  tt[ix(u, v)] === 2 ||
+                  tt[ix(u, v)] === 5
+                )
+                  return;
+                g.fillStyle = "rgba(70,50,25,.35)";
+                if (a[0] === 1) g.fillRect(u * T, v * T, 6, T);
+                else if (a[0] === -1) g.fillRect(u * T + T - 6, v * T, 6, T);
+                else if (a[1] === 1) g.fillRect(u * T, v * T, T, 6);
+                else g.fillRect(u * T, v * T + T - 6, T, 6);
+              });
+      })();
+      // ---------- state ----------
+      const fresh = () => ({
+        v: 1,
+        px: 7 * T,
+        py: 9 * T,
+        fx: 0,
+        fy: 1,
+        money: 5000,
+        en: 100,
+        min: 360,
+        day: 1,
+        wx: "sun",
+        inv: { s_rice: 5, pfeed: 5 },
+        sel: "rice",
+        land: { x: 10, y: 3, w: 16, h: 10, n: 0 },
+        crops: {},
+        till: {},
+        gh: {},
+        bl: [],
+        ft: FTP.map(() => 1),
+        work: 0,
+        pm: {},
+        ach: {},
+        st: { h: 0, eggs: 0, earn: 0 },
+        ghost: null,
+        exp: 0,
+      });
+      let S = fresh(),
+        mute = localStorage.getItem("vls_mute") === "1",
+        curM = null,
+        TG = null,
+        gp = { x: 0, y: 0 },
+        usePtr = false,
+        ph = 0,
+        mv = false,
+        actT = 0,
+        tm,
+        AX;
+      function rebuild() {
+        solid.set(base);
+        S.bl.forEach((b) => {
+          if (b.t !== "gh") mkB(b);
+        });
+      }
+      function pc(b, i, j) {
+        const d = BD[b.t],
+          w = d[2],
+          h = d[3],
+          hw = w >= 6 ? 4 : w === 5 ? 3 : 2,
+          ho = (w - hw) >> 1;
+        if (j < 2 && i >= ho && i < ho + hw) return 2;
+        if (j >= 1 && (i === 0 || i === w - 1)) return "v";
+        if (j === 1 || (j === h - 1 && i !== w >> 1)) return "h";
+        return 0;
+      }
+      function mkB(b) {
+        const d = BD[b.t];
+        for (let i = 0; i < d[2]; i++)
+          for (let j = 0; j < d[3]; j++)
+            if (!AN[b.t] || pc(b, i, j)) solid[ix(b.x + i, b.y + j)] = 1;
+      }
+      function save(q) {
+        try {
+          const o = Object.assign({}, S);
+          o.ghost = null;
+          localStorage.setItem("vls2", JSON.stringify(o));
+          if (!q) msg("💾 Game saved");
+        } catch (e) {
+          msg("Save failed");
+        }
+      }
+      function load(q) {
+        try {
+          const j = localStorage.getItem("vls2");
+          if (!j) {
+            if (!q) msg("No saved game");
+            return false;
+          }
+          S = Object.assign(fresh(), JSON.parse(j));
+          rebuild();
+          if (!q) msg("📂 Game loaded");
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+      function newGame() {
+        if (confirm("Start a new game? Current progress will be lost.")) {
+          S = fresh();
+          rebuild();
+          save(1);
+          closeM();
+          msg("A new life begins!");
+        }
+      }
+      // ---------- utils ----------
+      const cnt = (t) =>
+          S.bl.filter((b) => b.t === t).reduce((a, b) => a + b.n, 0),
+        used = () => Object.values(S.inv).reduce((a, b) => a + b, 0),
+        cap = () => 60 + 100 * S.bl.filter((b) => b.t === "store").length,
+        maxEn = () => 100 + 20 * S.bl.filter((b) => b.t === "farm").length;
+      const capOf = (b) => AN[b.t].cap + (b.lv - 1) * (AN[b.t].cap > 6 ? 4 : 2),
+        upc = (b) => Math.round(BD[b.t][4] * 0.5 * b.lv),
+        price = (k) => Math.round(IT[k].p * (S.pm[k] || 1));
+      const worth = () =>
+        Math.round(
+          S.money +
+            S.bl.reduce(
+              (a, b) =>
+                a + BD[b.t][4] * 0.6 + (AN[b.t] ? b.n * AN[b.t].sell : 0),
+              0,
+            ) +
+            S.land.n * 1000,
+        );
+      function add(k, n) {
+        n = Math.min(n, cap() - used());
+        if (n > 0) S.inv[k] = (S.inv[k] || 0) + n;
+        return Math.max(n, 0);
+      }
+      function msg(t) {
+        $("toast").textContent = t;
+        $("toast").style.opacity = 1;
+        clearTimeout(tm);
+        tm = setTimeout(() => ($("toast").style.opacity = 0), 2600);
+      }
+      function snd(f, d = 0.08) {
+        if (mute) return;
+        try {
+          AX = AX || new AudioContext();
+          const o = AX.createOscillator(),
+            g = AX.createGain();
+          o.type = "square";
+          o.frequency.value = f;
+          g.gain.value = 0.04;
+          o.connect(g);
+          g.connect(AX.destination);
+          o.start();
+          g.gain.exponentialRampToValueAtTime(0.0001, AX.currentTime + d);
+          o.stop(AX.currentTime + d);
+        } catch (e) {}
+      }
+      const fmt = (m) => {
+        const h = Math.floor(m / 60) % 24,
+          mi = Math.floor(m % 60);
+        return (
+          (h % 12 || 12) +
+          ":" +
+          String(mi).padStart(2, "0") +
+          (h < 12 ? " AM" : " PM")
+        );
+      };
+      // ---------- simulation ----------
+      function adv(dm) {
+        const f = dm / 1440;
+        for (const k in S.crops) {
+          const c = S.crops[k],
+            g = S.gh[k];
+          if (S.wx === "rain" && !g) c.m = Math.min(100, c.m + dm * 0.3);
+          if (c.m > 0) {
+            c.p += f * (g ? 1.5 : 1);
+            c.m = Math.max(0, c.m - CR[c.t].w * f * (g ? 0.5 : 1));
+          }
+        }
+        S.bl.forEach((b) => {
+          const a = AN[b.t];
+          if (!a || !b.n) return;
+          b.fed = Math.max(0, b.fed - 60 * f);
+          if (b.fed > 0) {
+            b.hp = Math.min(100, b.hp + 30 * f);
+            if (a.prod) {
+              b.pr += f * a.rate * b.n * (b.hp / 100) * (1 + 0.25 * (b.lv - 1));
+              while (b.pr >= 1) {
+                b.pr--;
+                b.st = Math.min(60, b.st + 1);
+              }
+            }
+          } else b.hp = Math.max(10, b.hp - 25 * f);
+        });
+        S.ft = S.ft.map((v) => Math.min(1, v + f / 2));
+        S.min += dm;
+        while (S.min >= 1440) {
+          S.min -= 1440;
+          newDay();
+        }
+      }
+      function feedCore(b) {
+        const a = AN[b.t],
+          n = Math.ceil(b.n / 4);
+        if ((S.inv[a.feed] || 0) < n) return false;
+        S.inv[a.feed] -= n;
+        b.fed = 100;
+        return true;
+      }
+      function collCore(b) {
+        const a = AN[b.t];
+        if (!a.prod) return 0;
+        const n = add(a.prod, Math.floor(b.st));
+        b.st -= n;
+        if (/egg/.test(a.prod)) S.st.eggs += n;
+        return n;
+      }
+      function newDay() {
+        S.day++;
+        for (const k in IT)
+          S.pm[k] = Math.max(
+            0.7,
+            Math.min(
+              1.4,
+              (S.pm[k] || 1) + (1 - (S.pm[k] || 1)) * 0.2 + (R() - 0.5) * 0.25,
+            ),
+          );
+        const r = R();
+        S.wx = r < 0.25 ? "rain" : r < 0.4 ? "cloud" : "sun";
+        let inc =
+            250 *
+              S.bl
+                .filter((b) => b.t === "shop")
+                .reduce((a, b) => a + 1 + 0.25 * (b.lv - 1), 0) +
+            120 * cnt0("house"),
+          exp = 40 + 150 * S.work;
+        S.money += Math.round(inc);
+        S.money -= exp;
+        if (S.money < 0) S.money = 0;
+        for (let w = 0; w < S.work; w++) {
+          let n = 0;
+          for (const k in S.crops) {
+            if (n < 12 && S.crops[k].m < 50) {
+              S.crops[k].m = 100;
+              n++;
+            }
+          }
+          S.bl.forEach((b) => {
+            if (AN[b.t] && b.n) {
+              if (b.fed < 50) feedCore(b);
+              collCore(b);
+            }
+          });
+        }
+        S.bl.forEach((b) => {
+          if (
+            AN[b.t] &&
+            b.n >= 2 &&
+            b.n < capOf(b) &&
+            b.fed > 0 &&
+            R() < 0.18
+          ) {
+            b.n++;
+            msg("🐣 A baby " + AN[b.t].n.toLowerCase() + " was born!");
+          }
+        });
+        msg(
+          `🌅 Day ${S.day} · ${S.wx === "rain" ? "Rainy" : S.wx === "cloud" ? "Cloudy" : "Sunny"} · income ৳${Math.round(inc)}, expenses ৳${exp}`,
+        );
+        save(1);
+      }
+      const cnt0 = (t) => S.bl.filter((b) => b.t === t).length;
+      function sleep() {
+        const d = S.min < 360 ? 360 - S.min : 1440 - S.min + 360;
+        adv(d);
+        S.en = maxEn();
+        snd(300, 0.3);
+        save(1);
+        msg("😴 You slept well.");
+      }
+      // ---------- actions ----------
+      function useEn(n) {
+        if (S.en < n) {
+          msg("Too tired! Sleep at home or eat at the General Store.");
+          return false;
+        }
+        S.en -= n;
+        return true;
+      }
+      function farm(tx, ty, k, c) {
+        if (c) {
+          const d = CR[c.t];
+          if (c.p >= d.d) {
+            if (!useEn(1)) return;
+            const q = d.y + (R() < 0.3 ? 2 : 0),
+              n = add(c.t, q);
+            if (!n) return msg("Inventory full!");
+            delete S.crops[k];
+            S.st.h++;
+            snd(660);
+            msg(`Harvested ${n} ${d.n} ${d.e}`);
+          } else if (c.m < 90) {
+            if (!useEn(1)) return;
+            c.m = 100;
+            snd(400);
+            msg("💧 Watered");
+          } else msg(d.n + " is growing...");
+        } else if (!S.till[k]) {
+          if (!useEn(2)) return;
+          S.till[k] = 1;
+          snd(200);
+        } else {
+          if (!S.sel || !S.inv["s_" + S.sel])
+            return msg(
+              "No seeds! Buy at the Seed Shop and pick one in 🌱 Farming.",
+            );
+          if (!useEn(2)) return;
+          S.inv["s_" + S.sel]--;
+          S.crops[k] = { t: S.sel, p: 0, m: 30 };
+          snd(500);
+          msg("Planted " + CR[S.sel].n);
+        }
+      }
+      function farmInfo(tx, ty) {
+        const k = tx + "," + ty,
+          L = S.land;
+        if (
+          !(
+            (tx >= L.x && tx < L.x + L.w && ty >= L.y && ty < L.y + L.h) ||
+            S.gh[k]
+          ) ||
+          (solid[ix(tx, ty)] && !S.gh[k])
+        )
+          return null;
+        const c = S.crops[k];
+        const l = c
+          ? c.p >= CR[c.t].d
+            ? "Harvest " + CR[c.t].n
+            : c.m < 90
+              ? "Water " + CR[c.t].n
+              : CR[c.t].n +
+                " growing (" +
+                Math.floor((c.p / CR[c.t].d) * 100) +
+                "%)"
+          : !S.till[k]
+            ? "Prepare land"
+            : "Plant " + (S.sel ? CR[S.sel].n : "(pick a seed)");
+        return { l, f: () => farm(tx, ty, k, c), tx, ty };
+      }
+      function ents() {
+        const a = ST.map((o) => ({
+          x: o.x,
+          y: o.y,
+          w: o.w,
+          h: o.h,
+          l: "Enter " + o.n,
+          f: () =>
+            ({
+              home: () => openM(homeM),
+              market: () => openM(marketM),
+              seed: () => openM(() => shopM("seed")),
+              animal: () => openM(() => shopM("animal")),
+              feed: () => openM(() => shopM("feed")),
+              constr: () => openM(buildM),
+              general: () => openM(() => shopM("general")),
+            })[o.k](),
+        }));
+        S.bl.forEach((b, i) => {
+          const d = BD[b.t];
+          a.push({
+            x: b.x,
+            y: b.y,
+            w: d[2],
+            h: d[3],
+            l: d[0].split(" (")[0],
+            f: () =>
+              AN[b.t]
+                ? openM(animM)
+                : ["rice", "dairy"].includes(b.t)
+                  ? openM(bizM)
+                  : b.t === "store"
+                    ? openM(invM)
+                    : msg(d[0] + " · Lv" + b.lv),
+          });
+        });
+        TR.forEach((t) => {
+          if (t.f >= 0)
+            a.push({
+              x: t.x,
+              y: t.y,
+              w: 1,
+              h: 1,
+              l: S.ft[t.f] >= 1 ? "Pick fruit" : "Fruit tree (regrowing)",
+              f: () => {
+                if (S.ft[t.f] < 1) return msg("No ripe fruit yet");
+                const n = add("fruit", 3);
+                if (n) {
+                  S.ft[t.f] = 0;
+                  snd(600);
+                  msg("Picked " + n + " fruit 🥭");
+                } else msg("Inventory full");
+              },
+            });
+        });
+        return a;
+      }
+      const LINES = [
+        "Bhalo achhen? The rains will help your crops!",
+        "Milk prices change daily — sell when they are high.",
+        "Build a greenhouse for faster vegetables.",
+        "Feed your animals every day or they stop producing.",
+        "A rice mill makes rice worth much more!",
+        "Hire workers to water crops and feed animals.",
+      ];
+      const NPC = [
+        ["Rahim", "m", "#e9e4d2", "#2e6f8e", 1, "#222"],
+        ["Karim", "m", "#3f7fb0", "#4a4a4a", 0, "#1a1a1a"],
+        ["Salma", "f", "#c0392b", "#c0392b", 0, "#15110e"],
+        ["Jamal", "m", "#6a9a4a", "#33302a", 0, "#1a1a1a"],
+        ["Rina", "f", "#1f8f8a", "#1f8f8a", 0, "#15110e"],
+        ["Babul", "m", "#d8d2c0", "#8a8a8a", 1, "#bbb"],
+      ].map((a, i) => ({
+        n: a[0],
+        o: {
+          f: a[1] === "f",
+          shirt: a[2],
+          pants: a[3],
+          hat: a[4],
+          hair: a[5],
+          skin: [
+            "#c98f62",
+            "#b57a50",
+            "#d8a174",
+            "#a86c44",
+            "#c58a5c",
+            "#b98458",
+          ][i],
+        },
+        x: (26 + i * 3) * T,
+        y: (21 + (i % 2)) * T,
+        tx: 0,
+        ty: 0,
+        t: 0,
+        ph: 0,
+        mv: 0,
+        fx: 0,
+        fy: 1,
+      }));
+      function target() {
+        const tx = Math.floor((S.px + S.fx * 22) / T),
+          ty = Math.floor((S.py - 6 + S.fy * 22) / T),
+          E = ents(),
+          inb = (o, m, x, y) =>
+            x >= o.x - m &&
+            x < o.x + o.w + m &&
+            y >= o.y - m &&
+            y < o.y + o.h + m;
+        let e = E.find((o) => inb(o, 0, tx, ty));
+        if (e) return e;
+        const f = farmInfo(tx, ty);
+        if (f) return f;
+        const n = NPC.find((n) => Math.hypot(n.x - S.px, n.y - S.py) < 40);
+        if (n)
+          return {
+            l: "Talk to " + n.n,
+            f: () => msg(n.n + ": " + LINES[Math.floor(R() * LINES.length)]),
+          };
+        const px = Math.floor(S.px / T),
+          py = Math.floor((S.py - 6) / T);
+        return E.find((o) => inb(o, 1, px, py)) || null;
+      }
+      function doAct() {
+        if (S.ghost) return place(gp.x, gp.y);
+        if (menu.style.display === "flex") return;
+        actT = 0.3;
+        if (TG) TG.f();
+        else msg("Nothing to interact with here.");
+      }
+      // ---------- build ----------
+      function canPlace(t, x, y) {
+        const d = BD[t],
+          L = S.land;
+        for (let i = 0; i < d[2]; i++)
+          for (let j = 0; j < d[3]; j++) {
+            const a = x + i,
+              b = y + j;
+            if (
+              a < L.x ||
+              b < L.y ||
+              a >= L.x + L.w ||
+              b >= L.y + L.h ||
+              solid[ix(a, b)] ||
+              S.gh[a + "," + b] ||
+              S.crops[a + "," + b]
+            )
+              return false;
+          }
+        return true;
+      }
+      function place(x, y) {
+        const t = S.ghost.t,
+          d = BD[t];
+        if (!canPlace(t, x, y))
+          return msg("Cannot build here (must be free space on your land)");
+        if (S.money < d[4]) {
+          S.ghost = null;
+          return msg("Not enough money");
+        }
+        S.money -= d[4];
+        S.bl.push({
+          t,
+          x,
+          y,
+          lv: 1,
+          n: 0,
+          fed: 0,
+          hp: 100,
+          pr: 0,
+          st: 0,
+          tr: 0,
+        });
+        if (t === "gh") {
+          for (let i = 0; i < d[2]; i++)
+            for (let j = 0; j < d[3]; j++) {
+              S.gh[x + i + "," + (y + j)] = 1;
+              S.till[x + i + "," + (y + j)] = 1;
+            }
+        } else mkB(S.bl[S.bl.length - 1]);
+        let g = 0;
+        while (
+          solid[ix(Math.floor(S.px / T), Math.floor((S.py - 4) / T))] &&
+          g++ < 10
+        )
+          S.py += T;
+        S.ghost = null;
+        snd(400, 0.2);
+        msg("🔨 Built " + d[0].split(" (")[0]);
+      }
+      function startBuild(t) {
+        if (S.money < BD[t][4]) return msg("Not enough money");
+        S.ghost = { t };
+        closeM();
+        msg("Move to aim, then press E / click to place. Esc cancels.");
+      }
+      // ---------- menus ----------
+      const bt = (t, f, d) =>
+          `<button onclick="${f}"${d ? " disabled" : ""}>${t}</button>`,
+        row = (a, b) => `<div class=r><span>${a}</span><span>${b}</span></div>`,
+        hd = (t) =>
+          `<div class=r><b style="font-size:18px">${t}</b>${bt("✖ Close", "closeM()")}</div>`,
+        tk = (n) => "৳" + n.toLocaleString();
+      function openM(fn) {
+        curM = fn;
+        box.innerHTML = fn();
+        box.scrollTop = 0;
+        menu.style.display = "flex";
+      }
+      function ref() {
+        if (curM && menu.style.display === "flex") {
+          const s = box.scrollTop;
+          box.innerHTML = curM();
+          box.scrollTop = s;
+        }
+      }
+      function closeM() {
+        menu.style.display = "none";
+        curM = null;
+      }
+      function invM() {
+        let h = hd("🎒 Inventory (" + used() + "/" + cap() + ")"),
+          n = 0;
+        for (const k in S.inv)
+          if (S.inv[k] > 0) {
+            n++;
+            h += row(
+              (IT[k] ? IT[k].e : k.startsWith("s_") ? "🌱" : "📦") +
+                " " +
+                NAME(k),
+              "×" + S.inv[k],
+            );
+          }
+        return (
+          h +
+          (n
+            ? ""
+            : "<p>Empty. Buy seeds at the Seed Shop (east of the road, village market).</p>") +
+          row("Money", tk(S.money))
+        );
+      }
+      function farmM() {
+        let h =
+          hd("🌱 Farming — choose seed to plant") +
+          '<p style="font-size:13px">E on land: prepare → plant → water → harvest. Crops need water or they stop growing; rain waters them.</p>';
+        for (const k in CR) {
+          const c = CR[k];
+          h += row(
+            `${c.e} <b>${c.n}</b> · grow ${c.d}d · thirst ${c.w}%/d · yield ${c.y} · sells ${tk(c.s)}`,
+            `×${S.inv["s_" + k] || 0} ` +
+              bt(S.sel === k ? "✔ Selected" : "Select", `S.sel='${k}';ref()`),
+          );
+        }
+        return h;
+      }
+      const avl = (b) =>
+        Math.round(
+          AN[b.t].sell * (1 + (b.tr || 0) / 100) * (0.6 + (0.4 * b.hp) / 100),
+        );
+      function animM() {
+        let h = hd("🐾 Animal Farms");
+        const L = S.bl.map((b, i) => [b, i]).filter((a) => AN[a[0].t]);
+        if (!L.length)
+          h +=
+            "<p>No animal buildings yet. Build a barn (🔨), then buy animals at the Animal Shop.</p>";
+        L.forEach(([b, i]) => {
+          const a = AN[b.t];
+          h += `<div class=r style="flex-wrap:wrap"><span>${a.e} <b>${a.lb}</b> Lv${b.lv} · ${b.n}/${capOf(b)} · Fed ${Math.round(b.fed)}% · Health ${Math.round(b.hp)}% · Trained ${Math.round(b.tr || 0)}%${a.prod ? " · " + IT[a.prod].e + " " + Math.floor(b.st) : ""}</span><span>${bt("Feed", `feedB(${i})`)}${a.prod ? bt("Collect", `collB(${i})`) : ""}${bt("Train −10⚡", `trainB(${i})`)}${a.prod && /egg/.test(a.prod) ? bt("Hatch (2 eggs)", `hatchB(${i})`) : ""}${bt("Sell 1 " + tk(avl(b)), `sellAn(${i})`)}${b.lv < 5 ? bt("Upgrade " + tk(upc(b)), `upg(${i})`) : ""}</span></div>`;
+        });
+        return (
+          h +
+          '<p style="font-size:13px">Feed daily, then Train to raise value up to 2× — healthy, well-trained animals sell for the most. Horses earn only by training & selling.</p>'
+        );
+      }
+      function trainB(i) {
+        const b = S.bl[i];
+        if (!b.n) return msg("No animals to train");
+        if (b.fed <= 0) return msg("Feed them first!");
+        if (!useEn(10)) return;
+        b.tr = Math.min(100, (b.tr || 0) + 8);
+        snd(560);
+        msg("Training improved to " + Math.round(b.tr) + "%");
+        ref();
+      }
+      function feedB(i) {
+        const b = S.bl[i];
+        if (!b.n) return msg("No animals");
+        msg(
+          feedCore(b)
+            ? "Fed the animals 🌾"
+            : "Not enough " + NAME(AN[b.t].feed) + " (Feed Shop)",
+        );
+        snd(350);
+        ref();
+      }
+      function collB(i) {
+        const n = collCore(S.bl[i]);
+        msg(
+          n
+            ? "Collected " + n + " " + IT[AN[S.bl[i].t].prod].n
+            : "Nothing to collect (or inventory full)",
+        );
+        if (n) snd(600);
+        ref();
+      }
+      function hatchB(i) {
+        const b = S.bl[i],
+          k = AN[b.t].prod;
+        if ((S.inv[k] || 0) < 2) return msg("Need 2 eggs in inventory");
+        if (b.n < 1 || b.n >= capOf(b))
+          return msg("Need animals and free room");
+        S.inv[k] -= 2;
+        b.n++;
+        msg("🐣 Hatched a new " + AN[b.t].n.toLowerCase());
+        ref();
+      }
+      function sellAn(i) {
+        const b = S.bl[i];
+        if (b.n < 1) return msg("None to sell");
+        const v = avl(b);
+        b.n--;
+        S.money += v;
+        S.st.earn += v;
+        snd(700);
+        msg("Sold for " + tk(v));
+        ref();
+      }
+      function upg(i) {
+        const b = S.bl[i],
+          c = upc(b);
+        if (b.lv >= 5) return;
+        if (S.money < c) return msg("Not enough money");
+        S.money -= c;
+        b.lv++;
+        snd(800);
+        msg("Upgraded to Lv" + b.lv);
+        ref();
+      }
+      function buildM() {
+        let h =
+          hd("🔨 Construction") +
+          '<p style="font-size:13px">Buildings are placed on your own land with grid snapping.</p>';
+        for (const k in BD) {
+          const d = BD[k];
+          h += row(
+            `${d[1]} ${d[0]} (${d[2]}×${d[3]})`,
+            tk(d[4]) + " " + bt("Build", `startBuild('${k}')`, S.money < d[4]),
+          );
+        }
+        return h;
+      }
+      const nearM = () => {
+        const o = ST[1],
+          x = Math.floor(S.px / T),
+          y = Math.floor((S.py - 6) / T);
+        return (
+          x >= o.x - 2 && x < o.x + o.w + 2 && y >= o.y - 2 && y < o.y + o.h + 3
+        );
+      };
+      function marketM() {
+        const ok = nearM();
+        let h =
+            hd("🧺 Village Market") +
+            (ok
+              ? ""
+              : '<p style="color:#a33">Walk to the market stall (east village) to sell.</p>'),
+          n = 0;
+        for (const k in S.inv)
+          if (S.inv[k] > 0 && IT[k]) {
+            n++;
+            const p = price(k),
+              m = S.pm[k] || 1;
+            h += row(
+              `${IT[k].e} ${IT[k].n} ×${S.inv[k]} @ ${tk(p)} ${m > 1.05 ? "📈" : m < 0.95 ? "📉" : "➖"}`,
+              bt("Sell 1", `sell('${k}',1)`, !ok) +
+                bt("Sell all", `sell('${k}',0)`, !ok),
+            );
+          }
+        if (!n) h += "<p>Nothing to sell.</p>";
+        h +=
+          bt("💰 Sell everything", `sellAll()`, !ok || !n) +
+          '<p style="font-size:13px">Prices drift daily. Processed goods pay much more.</p>';
+        return h;
+      }
+      function sell(k, q) {
+        if (!nearM()) return;
+        q = q || S.inv[k];
+        q = Math.min(q, S.inv[k]);
+        const m = price(k) * q;
+        S.inv[k] -= q;
+        S.money += m;
+        S.st.earn += m;
+        snd(750);
+        ref();
+      }
+      function sellAll() {
+        for (const k in S.inv) if (IT[k] && S.inv[k] > 0) sell(k, 0);
+      }
+      function buy(k, p, q) {
+        if (S.money < p * q) return msg("Not enough money");
+        if (used() + q > cap()) return msg("Inventory full — build storage");
+        S.money -= p * q;
+        add(k, q);
+        snd(520);
+        ref();
+      }
+      function shopM(t) {
+        let h = "";
+        if (t === "seed") {
+          h = hd("🌱 Seed Shop");
+          for (const k in CR)
+            h += row(
+              `${CR[k].e} ${CR[k].n} seeds ${tk(CR[k].b)}`,
+              bt("Buy 1", `buy('s_${k}',${CR[k].b},1)`) +
+                bt("Buy 10", `buy('s_${k}',${CR[k].b},10)`),
+            );
+        } else if (t === "animal") {
+          h = hd("🐄 Animal Shop");
+          for (const k in AN) {
+            const a = AN[k],
+              f = S.bl.some((b) => b.t === k && b.n < capOf(b));
+            h += row(
+              `${a.e} ${a.n} ${tk(a.price)} ${f ? "" : "<small>(needs free " + BD[k][0] + ")</small>"}`,
+              bt("Buy", `buyAn('${k}')`, !f || S.money < a.price),
+            );
+          }
+        } else if (t === "feed") {
+          h = hd("🌾 Feed Shop");
+          [
+            ["pfeed", "Poultry feed (birds)", 15],
+            ["fodder", "Cattle fodder (cow/goat)", 40],
+          ].forEach(
+            (a) =>
+              (h += row(
+                `${a[1]} ${tk(a[2])}`,
+                bt("Buy 1", `buy('${a[0]}',${a[2]},1)`) +
+                  bt("Buy 10", `buy('${a[0]}',${a[2]},10)`),
+              )),
+          );
+        } else {
+          h =
+            hd("🛒 General Store") +
+            row(
+              "🍛 Rice & dal (+40 energy)",
+              tk(40) + " " + bt("Eat", `eat(40,40)`),
+            ) +
+            row(
+              "🍵 Tea (+12 energy)",
+              tk(15) + " " + bt("Drink", `eat(15,12)`),
+            ) +
+            '<p style="font-size:13px">Land & workers: see 📊 Business.</p>';
+        }
+        return h;
+      }
+      function buyAn(k) {
+        const b = S.bl.find((b) => b.t === k && b.n < capOf(b)),
+          a = AN[k];
+        if (!b) return msg("Build a " + BD[k][0] + " first");
+        if (S.money < a.price) return msg("Not enough money");
+        S.money -= a.price;
+        if (!b.n) {
+          b.fed = 60;
+          b.hp = 100;
+        }
+        b.n++;
+        snd(500);
+        ref();
+      }
+      function eat(c, e) {
+        if (S.money < c) return msg("Not enough money");
+        S.money -= c;
+        S.en = Math.min(maxEn(), S.en + e);
+        snd(450);
+        ref();
+      }
+      function homeM() {
+        return (
+          hd("🏠 Your House") +
+          row(
+            "Rest until morning (restores energy, skips time)",
+            bt("😴 Sleep", "closeM();sleep()"),
+          ) +
+          row("Storage", bt("🎒 Open", "openM(invM)")) +
+          row(
+            "Game",
+            bt("💾 Save", "save()") + bt("📂 Load", "load();closeM()"),
+          ) +
+          '<p style="font-size:13px">Small storage area: 60 slots. Build Storage buildings for +100 each.</p>'
+        );
+      }
+      function hire() {
+        if (S.work >= 5) return msg("Max 5 workers");
+        if (S.money < 500) return msg("Need ৳500 to hire");
+        S.money -= 500;
+        S.work++;
+        snd(600);
+        ref();
+      }
+      function expand(d) {
+        const L = S.land,
+          c = 1500 + 500 * L.n;
+        if (S.money < c) return msg("Not enough money");
+        if (d === "e" ? L.x + L.w + 2 > 42 : L.y + L.h + 2 > 18)
+          return msg("No more land available that way");
+        S.money -= c;
+        d === "e" ? (L.w += 2) : (L.h += 2);
+        L.n++;
+        snd(700);
+        msg("🌍 Land expanded");
+        ref();
+      }
+      function proc(i) {
+        const p = PR[i],
+          b = S.bl.find((b) => b.t === p[0]);
+        if (!b) return;
+        const n = Math.floor((S.inv[p[1]] || 0) / p[3]);
+        if (!n) return msg("Nothing to process");
+        S.inv[p[1]] -= n * p[3];
+        add(p[2], Math.floor(n * (1 + 0.1 * (b.lv - 1))));
+        snd(520);
+        ref();
+      }
+      function bizM() {
+        let h =
+          hd("📊 Business Management") +
+          row("Money", tk(S.money)) +
+          row("Net worth", tk(worth())) +
+          row("Daily costs", "৳40 living + ৳150/worker");
+        h +=
+          row(
+            `👷 Workers: ${S.work}/5 (water crops & feed/collect animals daily)`,
+            bt("Hire ৳500", "hire()") +
+              bt("Fire", "if(S.work>0){S.work--;ref()}"),
+          ) +
+          row(
+            `🌍 Land: ${S.land.w}×${S.land.h}`,
+            bt("East +2 " + tk(1500 + 500 * S.land.n), `expand('e')`) +
+              bt("South +2", 'expand("s")'),
+          );
+        h += "<b>Processing</b>";
+        let any = 0;
+        PR.forEach((p, i) => {
+          if (S.bl.some((b) => b.t === p[0])) {
+            any = 1;
+            h += row(
+              `${IT[p[1]].e} ${IT[p[1]].n} (×${S.inv[p[1]] || 0}) → ${IT[p[2]].e} ${IT[p[2]].n}`,
+              bt("Process all", `proc(${i})`),
+            );
+          }
+        });
+        if (!any)
+          h +=
+            '<p style="font-size:13px">Build a rice mill or dairy to add value.</p>';
+        h += "<br><b>Upgrade buildings</b>";
+        S.bl.forEach((b, i) => {
+          if (!AN[b.t] && b.lv < 5)
+            h += row(
+              BD[b.t][1] + " " + BD[b.t][0].split(" (")[0] + " Lv" + b.lv,
+              bt("Upgrade " + tk(upc(b)), `upg(${i})`),
+            );
+        });
+        h += "<br><b>Achievements</b>";
+        AC.forEach(
+          (a, i) =>
+            (h += row((S.ach[i] ? "✅ " : "⬜ ") + a[0], "🎁 " + tk(a[2]))),
+        );
+        return h;
+      }
+      function mapM() {
+        return (
+          hd("🗺️ Village Map") +
+          '<canvas id="mm" width="480" height="320" style="width:100%;border-radius:8px"></canvas><p style="font-size:13px">🔴 You · 🟡 shops · market plaza lies east of the central road; your farm is north of the main road.</p>'
+        );
+      }
+      function drawMap() {
+        const m = $("mm").getContext("2d");
+        m.drawImage(G, 0, 0, 480, 320);
+        const s = 480 / (MW * T);
+        m.fillStyle = "rgba(255,255,255,.3)";
+        const L = S.land;
+        m.fillRect(L.x * T * s, L.y * T * s, L.w * T * s, L.h * T * s);
+        ST.forEach((o) => {
+          m.fillStyle = o.k === "home" ? "#fff" : "#fd0";
+          m.fillRect(o.x * T * s, o.y * T * s, o.w * T * s, o.h * T * s);
+        });
+        S.bl.forEach((b) => {
+          m.fillStyle = "#e84";
+          m.fillRect(
+            b.x * T * s,
+            b.y * T * s,
+            BD[b.t][2] * T * s,
+            BD[b.t][3] * T * s,
+          );
+        });
+        m.fillStyle = "#f22";
+        m.beginPath();
+        m.arc(S.px * s, S.py * s, 5, 0, 7);
+        m.fill();
+      }
+      function setM() {
+        return (
+          hd("⚙️ Settings") +
+          row(
+            "Sound",
+            bt(
+              mute ? "🔇 Muted" : "🔊 On",
+              'mute=!mute;localStorage.setItem("vls_mute",mute?1:0);ref()',
+            ),
+          ) +
+          row(
+            "Game",
+            bt("💾 Save", "save()") +
+              bt("📂 Load", "load();closeM()") +
+              bt("🆕 New Game", "newGame()"),
+          ) +
+          '<p style="font-size:13px">WASD/Arrows: move · E: interact · Click: act on nearby tile · Esc: close/cancel · Touch: joystick + E button. Autosaves every 30s and each morning.</p>'
+        );
+      }
+      $("dock").innerHTML = [
+        ["🎒", "invM"],
+        ["🌱", "farmM"],
+        ["🐔", "animM"],
+        ["🔨", "buildM"],
+        ["🏪", "marketM"],
+        ["🗺️", "mapM"],
+        ["📊", "bizM"],
+        ["⚙️", "setM"],
+      ]
+        .map(
+          (a) =>
+            `<button onclick="openM(${a[1]});${a[1] === "mapM" ? "drawMap()" : ""}">${a[0]}</button>`,
+        )
+        .join("");
+      // ---------- input ----------
+      const K = {};
+      let jx = 0,
+        jy = 0;
+      onkeydown = (e) => {
+        const k = e.key.toLowerCase();
+        if (k === "escape") {
+          S.ghost = null;
+          closeM();
+          return;
+        }
+        if (
+          ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)
+        )
+          e.preventDefault();
+        if (k === "e") doAct();
+        else {
+          K[k] = 1;
+          usePtr = false;
+        }
+      };
+      onkeyup = (e) => (K[e.key.toLowerCase()] = 0);
+      const joy = $("joy"),
+        kn = $("knob");
+      function jv(e) {
+        const r = joy.getBoundingClientRect(),
+          dx = e.clientX - r.left - 55,
+          dy = e.clientY - r.top - 55,
+          d = Math.hypot(dx, dy) || 1,
+          m = Math.min(d, 45);
+        jx = d > 12 ? (dx / d) * (m / 45) : 0;
+        jy = d > 12 ? (dy / d) * (m / 45) : 0;
+        kn.style.transform = `translate(${(dx / d) * m}px,${(dy / d) * m}px)`;
+      }
+      joy.onpointerdown = (e) => {
+        joy.setPointerCapture(e.pointerId);
+        jv(e);
+        usePtr = false;
+      };
+      joy.onpointermove = (e) => {
+        if (e.buttons || e.pointerType === "touch") jv(e);
+      };
+      joy.onpointerup = joy.onpointercancel = () => {
+        jx = jy = 0;
+        kn.style.transform = "";
+      };
+      $("act").onpointerdown = (e) => {
+        e.preventDefault();
+        doAct();
+      };
+      const w2t = (e) => [
+        Math.floor((e.clientX / Z + camX) / T),
+        Math.floor((e.clientY / Z + camY) / T),
+      ];
+      C.onpointermove = (e) => {
+        if (S.ghost) {
+          usePtr = true;
+          const d = BD[S.ghost.t],
+            t = w2t(e);
+          gp = { x: t[0] - (d[2] >> 1), y: t[1] - (d[3] >> 1) };
+        }
+      };
+      C.onpointerdown = (e) => {
+        const t = w2t(e);
+        if (S.ghost) {
+          C.onpointermove(e);
+          return place(gp.x, gp.y);
+        }
+        if (
+          Math.hypot((t[0] + 0.5) * T - S.px, (t[1] + 0.5) * T - S.py) >
+          T * 3
+        )
+          return msg("Too far — walk closer");
+        const o =
+          ents().find(
+            (o) =>
+              t[0] >= o.x &&
+              t[0] < o.x + o.w &&
+              t[1] >= o.y &&
+              t[1] < o.y + o.h,
+          ) || farmInfo(t[0], t[1]);
+        const n = NPC.find(
+          (n) =>
+            Math.hypot(
+              n.x - (e.clientX / Z + camX),
+              n.y - (e.clientY / Z + camY),
+            ) < 24,
+        );
+        const dx = (t[0] + 0.5) * T - S.px,
+          dy = (t[1] + 0.5) * T - S.py;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          S.fx = Math.sign(dx);
+          S.fy = 0;
+        } else {
+          S.fy = Math.sign(dy);
+          S.fx = 0;
+        }
+        if (n) {
+          actT = 0.3;
+          msg(n.n + ": " + LINES[Math.floor(R() * LINES.length)]);
+        } else if (o) {
+          actT = 0.3;
+          o.f();
+        }
+      };
+      // ---------- update ----------
+      const blk = (x, y) => {
+          const a = Math.floor(x / T),
+            b = Math.floor(y / T);
+          return a < 0 || b < 0 || a >= MW || b >= MH || solid[ix(a, b)];
+        },
+        ok = (x, y) =>
+          !(
+            blk(x - 7, y) ||
+            blk(x + 7, y) ||
+            blk(x - 7, y - 7) ||
+            blk(x + 7, y - 7)
+          );
+      let hudT = 0,
+        achT = 0,
+        saveT = 0;
+      function update(dt) {
+        let vx =
+            (K.d || K.arrowright ? 1 : 0) - (K.a || K.arrowleft ? 1 : 0) + jx,
+          vy = (K.s || K.arrowdown ? 1 : 0) - (K.w || K.arrowup ? 1 : 0) + jy;
+        const m = Math.hypot(vx, vy);
+        mv = m > 0.1;
+        if (mv) {
+          if (m > 1) {
+            vx /= m;
+            vy /= m;
+          }
+          const sp = 100 * dt;
+          let nx = S.px + vx * sp,
+            ny = S.py + vy * sp;
+          if (ok(nx, S.py)) S.px = nx;
+          if (ok(S.px, ny)) S.py = ny;
+          ph += dt * 11;
+          if (Math.abs(vx) > Math.abs(vy)) {
+            S.fx = Math.sign(vx);
+            S.fy = 0;
+          } else {
+            S.fy = Math.sign(vy);
+            S.fx = 0;
+          }
+        }
+        adv(dt * 6.67);
+        actT = Math.max(0, actT - dt);
+        NPC.forEach((n) => {
+          n.t -= dt;
+          if (n.t <= 0) {
+            n.t = 2 + R() * 4;
+            n.tx = n.x + (R() - 0.5) * 160;
+            n.ty = n.y + (R() - 0.5) * 100;
+          }
+          const dx = n.tx - n.x,
+            dy = n.ty - n.y,
+            d = Math.hypot(dx, dy);
+          n.mv = d > 4;
+          if (d > 4) {
+            const nx = n.x + (dx / d) * 40 * dt,
+              ny = n.y + (dy / d) * 40 * dt;
+            if (ok(nx, ny)) {
+              n.x = nx;
+              n.y = ny;
+            } else n.t = 0;
+            n.ph += dt * 8;
+            if (Math.abs(dx) > Math.abs(dy)) {
+              n.fx = Math.sign(dx);
+              n.fy = 0;
+            } else {
+              n.fy = Math.sign(dy);
+              n.fx = 0;
+            }
+          }
+        });
+        if (S.ghost) {
+          if (!usePtr) {
+            const d = BD[S.ghost.t];
+            gp = {
+              x: Math.floor((S.px + S.fx * 30) / T) - (d[2] >> 1),
+              y: Math.floor((S.py - 6 + S.fy * 30) / T) - (d[3] >> 1),
+            };
+          }
+        } else TG = target();
+        hudT -= dt;
+        if (hudT <= 0) {
+          hudT = 0.25;
+          $("h1").textContent = "৳" + S.money.toLocaleString();
+          $("h2").textContent =
+            `Day ${S.day} · ${fmt(S.min)} ${{ sun: "☀️", cloud: "☁️", rain: "🌧️" }[S.wx]}`;
+          $("bi").style.width = (S.en / maxEn()) * 100 + "%";
+          $("h3").textContent = Math.floor(S.en);
+          $("h4").textContent = `🎒 ${used()}/${cap()}`;
+          $("hint").textContent = S.ghost
+            ? canPlace(S.ghost.t, gp.x, gp.y)
+              ? "E / click: build here"
+              : "Blocked — pick free land"
+            : TG
+              ? "E: " + TG.l
+              : "";
+          $("hint").style.display = $("hint").textContent ? "block" : "none";
+          $("cancel").style.display = S.ghost ? "block" : "none";
+        }
+        achT -= dt;
+        if (achT <= 0) {
+          achT = 1;
+          AC.forEach((a, i) => {
+            if (!S.ach[i] && a[1]()) {
+              S.ach[i] = 1;
+              S.money += a[2];
+              snd(900, 0.3);
+              msg("🏆 " + a[0] + " — reward " + tk(a[2]));
+            }
+          });
+        }
+        saveT += dt;
+        if (saveT > 30) {
+          saveT = 0;
+          save(1);
+        }
+      }
+      // ---------- render ----------
+      let camX = 0,
+        camY = 0;
+      const E = (cx, cy, rx, ry, c, r) => {
+          X.fillStyle = c;
+          X.beginPath();
+          X.ellipse(cx, cy, rx, ry, r || 0, 0, 7);
+          X.fill();
+        },
+        PL = {
+          skin: "#c68a5a",
+          hair: "#1b1410",
+          shirt: "#5a77b8",
+          pants: "#2e3550",
+        };
+      function fenceH(p, q) {
+        X.fillStyle = "#7a5a38";
+        X.fillRect(p, q + T - 20, T, 3);
+        X.fillRect(p, q + T - 12, T, 3);
+        X.fillStyle = "#5a4028";
+        X.fillRect(p + 1, q + T - 25, 4, 22);
+        X.fillRect(p + T - 5, q + T - 25, 4, 22);
+      }
+      function fenceV(p, q) {
+        X.fillStyle = "#7a5a38";
+        X.fillRect(p + 14, q, 3, T);
+        X.fillStyle = "#5a4028";
+        X.fillRect(p + 12, q + 4, 6, 22);
+      }
+      function bld(x, y, w, h, pal, ic, lb) {
+        const p = x * T,
+          q = y * T,
+          W = w * T,
+          H = h * T;
+        X.fillStyle = "rgba(0,0,0,.22)";
+        X.fillRect(p + 6, q + H - 3, W + 10, 9);
+        X.fillStyle = pal[0];
+        X.fillRect(p, q + H * 0.35, W, H * 0.65);
+        X.fillStyle = pal[1];
+        X.beginPath();
+        X.moveTo(p - 5, q + H * 0.58);
+        X.lineTo(p + W * 0.2, q + 2);
+        X.lineTo(p + W * 0.8, q + 2);
+        X.lineTo(p + W + 5, q + H * 0.58);
+        X.fill();
+        X.strokeStyle = "rgba(0,0,0,.18)";
+        for (let i = 1; i < 4; i++) {
+          const yy = q + 2 + (i * (H * 0.56)) / 4;
+          X.beginPath();
+          X.moveTo(p + W * 0.2 - (i * (W * 0.2 + 5)) / 4, yy);
+          X.lineTo(p + W * 0.8 + (i * (W * 0.2 + 5)) / 4, yy);
+          X.stroke();
+        }
+        X.fillStyle = "#3a6f78";
+        X.fillRect(p + W / 2 - 6, q + H - 18, 12, 18);
+        X.fillRect(p + 7, q + H * 0.62, 9, 9);
+        X.fillRect(p + W - 16, q + H * 0.62, 9, 9);
+        X.font = "18px serif";
+        X.textAlign = "center";
+        X.fillStyle = "#000";
+        X.fillText(ic || "", p + W / 2, q + H * 0.5 + 2);
+        if (lb) {
+          X.font = "bold 10px sans-serif";
+          const tw = X.measureText(lb).width + 8;
+          X.fillStyle = "rgba(30,20,10,.8)";
+          X.fillRect(p + W / 2 - tw / 2, q - 12, tw, 13);
+          X.fillStyle = "#fff";
+          X.fillText(lb, p + W / 2, q - 2);
+        }
+      }
+      function person(x, y, o, ph, mv, fx, fy, at) {
+        const s = mv ? Math.sin(ph) : 0,
+          sd = fx !== 0,
+          d = fx || 1,
+          bk = !sd && fy < 0,
+          hx = x + (sd ? d : 0),
+          tw = sd ? 4.5 : 6.5;
+        X.save();
+        X.lineCap = "round";
+        E(x, y, 10, 4, "rgba(0,0,0,.28)");
+        if (o.f) E(x - (sd ? d * 3 : 0), y - 24, 5.5, 9, o.hair);
+        for (const k of [-1, 1]) {
+          const q = s * k,
+            fx2 = x + (sd ? q * 6 : k * 3),
+            fy2 = y - 1 - (sd ? 0 : Math.max(0, q) * 3);
+          X.strokeStyle = o.f ? o.skin : o.pants;
+          X.lineWidth = 5;
+          X.beginPath();
+          X.moveTo(x + (sd ? 0 : k * 3), y - 14);
+          X.lineTo(fx2, fy2);
+          X.stroke();
+          E(fx2 + (sd ? d * 1.5 : 0), fy2, 3.6, 2, "#2a1d14");
+        }
+        if (o.f) {
+          X.fillStyle = o.shirt;
+          X.beginPath();
+          X.moveTo(x - 5, y - 25);
+          X.lineTo(x + 5, y - 25);
+          X.lineTo(x + 8 + s * 1.5, y - 6);
+          X.lineTo(x - 8 + s * 1.5, y - 6);
+          X.fill();
+        }
+        X.fillStyle = o.shirt;
+        X.beginPath();
+        X.moveTo(x - tw, y - 27);
+        X.lineTo(x + tw, y - 27);
+        X.lineTo(x + tw - 1, y - 14);
+        X.lineTo(x - tw + 1, y - 14);
+        X.closePath();
+        X.fill();
+        X.fillStyle = "rgba(0,0,0,.12)";
+        X.fillRect(x + 1, y - 27, tw - 1, 13);
+        for (const k of [-1, 1]) {
+          const sx = x + k * (tw + 0.5),
+            q = s * k * (sd ? 6 : 2);
+          let ax = sx + (sd ? q * d : 0),
+            ay = y - 15;
+          if (at > 0 && k === 1) {
+            ax = sx + (sd ? d * 9 : 5);
+            ay = y - 18 + at * 12;
+          }
+          X.strokeStyle = o.shirt;
+          X.lineWidth = 3.6;
+          X.beginPath();
+          X.moveTo(sx, y - 26);
+          X.lineTo(ax, ay);
+          X.stroke();
+          E(ax, ay, 1.9, 1.9, o.skin);
+          if (at > 0 && k === 1) {
+            const ex = ax + (sd ? d * 10 : 3);
+            X.strokeStyle = "#6b4a2a";
+            X.lineWidth = 2;
+            X.beginPath();
+            X.moveTo(ax, ay);
+            X.lineTo(ex, ay + 12);
+            X.stroke();
+            X.fillStyle = "#999";
+            X.fillRect(ex - 3, ay + 11, 6, 3);
+          }
+        }
+        X.fillStyle = o.skin;
+        X.fillRect(x - 1.5, y - 30, 3, 4);
+        E(hx, y - 33, 5, 5.6, o.skin);
+        if (bk) E(hx, y - 33.5, 5.2, 5.6, o.hair);
+        else {
+          X.fillStyle = o.hair;
+          X.beginPath();
+          X.ellipse(hx, y - 35, 5.3, 4, 0, Math.PI, 0);
+          X.fill();
+          if (sd) E(hx - d * 3.5, y - 33, 2.5, 4, o.hair);
+          X.fillStyle = "#1a1410";
+          if (sd) {
+            X.fillRect(hx + d * 2.5 - 0.5, y - 34, 1.5, 1.8);
+            E(hx + d * 5.2, y - 32, 1, 1.2, o.skin);
+          } else {
+            X.fillRect(hx - 2.8, y - 34, 1.5, 1.8);
+            X.fillRect(hx + 1.3, y - 34, 1.5, 1.8);
+            X.fillStyle = "rgba(120,60,40,.7)";
+            X.fillRect(hx - 1.5, y - 30.5, 3, 0.9);
+          }
+        }
+        if (o.hat) {
+          E(hx, y - 37, 8.5, 2.6, "#d8b85a");
+          E(hx, y - 38.5, 4.8, 3, "#c9a548");
+        }
+        X.restore();
+      }
+      function drawAn(t, x, y, d, ph, i) {
+        const w = Math.sin(ph) * 2.2,
+          Rc = (a, b, c, e, f) => {
+            X.fillStyle = f;
+            X.fillRect(a, b, c, e);
+          },
+          ln = (c, lw, p) => {
+            X.strokeStyle = c;
+            X.lineWidth = lw;
+            X.beginPath();
+            X.moveTo(p[0], p[1]);
+            for (let k = 2; k < p.length; k += 2) X.lineTo(p[k], p[k + 1]);
+            X.stroke();
+          },
+          tri = (c, p) => {
+            X.fillStyle = c;
+            X.beginPath();
+            X.moveTo(p[0], p[1]);
+            X.lineTo(p[2], p[3]);
+            X.lineTo(p[4], p[5]);
+            X.fill();
+          };
+        X.save();
+        X.translate(x, y);
+        X.scale(d, 1);
+        E(
+          0,
+          -1,
+          {
+            coop: 6,
+            pigeon: 5,
+            duck: 7,
+            goat: 11,
+            cow: 19,
+            pig: 13,
+            horse: 19,
+          }[t],
+          3.2,
+          "rgba(0,0,0,.22)",
+        );
+        if (t === "coop") {
+          const c = i % 2 ? "#b5702f" : "#f2efe6";
+          ln("#e0a020", 1.4, [-1, -5, -1 + w * 0.6, 0]);
+          ln("#e0a020", 1.4, [2, -5, 2 - w * 0.6, 0]);
+          E(-6, -11, 3, 4.5, c, -0.5);
+          E(0, -8, 6.5, 4.6, c);
+          E(-1, -8, 3.5, 2.4, "rgba(0,0,0,.12)");
+          E(5, -13, 2.6, 3.2, c);
+          E(5, -16.5, 1.5, 1.5, "#d33");
+          tri("#e9a21c", [7.4, -13.5, 10, -12.6, 7.4, -12]);
+          E(5.8, -14, 0.6, 0.6, "#000");
+          E(7, -11, 0.9, 1.4, "#d33");
+        } else if (t === "pigeon") {
+          ln("#d98a8a", 1, [-1, -3, -1 + w * 0.5, 0]);
+          ln("#d98a8a", 1, [2, -3, 2 - w * 0.5, 0]);
+          E(-5, -6, 3.5, 1.8, "#6d7686", -0.3);
+          E(0, -6, 5, 3.2, "#8e98a8");
+          E(-1, -6, 3.4, 2, "#6d7686");
+          E(4, -9.5, 2.3, 2.3, "#7a8498");
+          E(3.5, -8, 1.8, 1.3, "#4aa88f");
+          tri("#c9b0a0", [6, -9.7, 8.2, -9, 6, -8.5]);
+          E(5, -10, 0.55, 0.55, "#f90");
+        } else if (t === "duck") {
+          ln("#f08a1c", 1.6, [-1, -3, -1 + w * 0.6, 0]);
+          ln("#f08a1c", 1.6, [2, -3, 2 - w * 0.6, 0]);
+          E(-6, -8, 3, 3, "#f4f1e8", -0.4);
+          E(0, -6.5, 7, 4.5, "#f4f1e8");
+          E(-1, -6, 4, 2.5, "#d8d3c4");
+          E(6, -12, 2.8, 3.5, "#2f7a4a");
+          E(6, -15, 2.8, 2.6, "#2f7a4a");
+          tri("#f0b400", [8, -15.5, 12, -14, 8, -13]);
+          E(7, -15.5, 0.6, 0.6, "#000");
+        } else if (t === "goat") {
+          const lg = "#cfc9b8";
+          Rc(-8 + w, -9, 2.2, 9, lg);
+          Rc(-4 - w, -9, 2.2, 9, lg);
+          Rc(5 + w, -9, 2.2, 9, lg);
+          Rc(8 - w, -9, 2.2, 9, lg);
+          E(0, -14, 10.5, 5.6, "#ebe6d8");
+          E(-3, -15, 4, 3, "#a98258");
+          E(9, -19, 3, 5.5, "#ebe6d8", 0.5);
+          E(12.5, -23, 3.8, 2.7, "#ebe6d8", 0.3);
+          E(14, -18.5, 0.9, 2, "#cfc9b8");
+          E(10, -24.5, 2.6, 1.2, "#d8d2c0", -0.5);
+          ln("#8a7a60", 1.5, [11, -25, 9, -30]);
+          ln("#ebe6d8", 2, [-10, -17, -12, -20]);
+          E(13.5, -23.5, 0.6, 0.6, "#000");
+        } else if (t === "cow") {
+          [
+            [-13, 1],
+            [-6, -1],
+            [8, 1],
+            [13, -1],
+          ].forEach((a) => {
+            Rc(a[0] + w * a[1], -15, 3.6, 15, "#e4e4de");
+            Rc(a[0] + w * a[1], -2, 3.6, 2.5, "#333");
+          });
+          E(0, -24, 17, 9, "#f4f4f0");
+          E(-6, -26, 5, 4, "#2a2a2a", 0.3);
+          E(7, -21, 4.5, 3.5, "#2a2a2a");
+          E(-9, -15, 3, 2.8, "#f0a8b0");
+          E(15, -27, 6, 6, "#f4f4f0", 0.5);
+          E(22, -26, 6, 5, "#f4f4f0");
+          E(26, -24, 3.5, 3, "#eeb0a8");
+          E(20, -30, 2, 3.4, "#2a2a2a", 0.5);
+          ln("#e8e0c0", 1.8, [20, -31, 19, -36]);
+          E(23, -28.5, 0.9, 0.9, "#000");
+          ln("#ddd", 1.6, [-17, -28, -20, -18 + w]);
+          E(-20, -17 + w, 1.4, 2, "#555");
+        } else if (t === "pig") {
+          [
+            [-8, 1],
+            [-3, -1],
+            [5, 1],
+            [9, -1],
+          ].forEach((a) => Rc(a[0] + w * a[1] * 0.7, -8, 3, 8, "#e59a96"));
+          E(0, -14, 12, 7.5, "#f2a5a0");
+          E(-3, -16, 5, 3, "rgba(255,255,255,.18)");
+          E(12, -14, 6, 5.5, "#f2a5a0");
+          E(17.8, -13, 2.8, 2.5, "#e88a88");
+          E(11, -19, 2.6, 2.2, "#e88a88", 0.5);
+          E(14, -16, 0.8, 0.8, "#000");
+          X.strokeStyle = "#e88a88";
+          X.lineWidth = 1.4;
+          X.beginPath();
+          X.arc(-13, -15, 2, 0, 5);
+          X.stroke();
+        } else {
+          [
+            [-13, 1],
+            [-8, -1],
+            [9, 1],
+            [14, -1],
+          ].forEach((a) => {
+            Rc(a[0] + w * a[1], -22, 3.4, 22, "#6e4420");
+            Rc(a[0] + w * a[1], -3, 3.4, 3, "#222");
+          });
+          E(0, -29, 17, 8.5, "#8b5a2b");
+          E(-3, -32, 9, 3, "rgba(255,255,255,.12)");
+          X.fillStyle = "#8b5a2b";
+          X.beginPath();
+          X.moveTo(9, -33);
+          X.lineTo(15, -54);
+          X.lineTo(21, -52);
+          X.lineTo(17, -30);
+          X.fill();
+          X.fillStyle = "#2a1a0c";
+          X.beginPath();
+          X.moveTo(9, -34);
+          X.lineTo(14, -55);
+          X.lineTo(17, -55);
+          X.lineTo(13, -32);
+          X.fill();
+          E(24, -51, 7, 3.4, "#8b5a2b", 0.45);
+          E(29.5, -48, 2.6, 2.4, "#5a3a1a");
+          tri("#8b5a2b", [17, -55, 19, -61, 21, -54]);
+          E(24, -52, 0.9, 0.9, "#000");
+          ln("#2a1a0c", 4, [-17, -33, -23, -26, -21, -14]);
+        }
+        X.restore();
+      }
+      function animPos(b, i, t) {
+        const d = BD[b.t],
+          x0 = (b.x + 1) * T + 12,
+          x1 = (b.x + d[2] - 1) * T - 12,
+          y0 = (b.y + 2) * T + 18,
+          y1 = (b.y + d[3] - 1) * T - 4,
+          a = t * 0.25 * (1 + (i % 3) * 0.2) + i * 2.3,
+          u = Math.sin(a) * 0.5 + 0.5,
+          v = Math.sin(t * 0.19 + i * 4.1) * 0.5 + 0.5;
+        return [
+          x0 + (x1 - x0) * u,
+          y0 + (y1 - y0) * v,
+          Math.cos(a) > 0 ? 1 : -1,
+        ];
+      }
+      function tree(t) {
+        const p = t.x * T + 16,
+          q = t.y * T + 30,
+          v = t.f >= 0 ? 0 : t.v;
+        E(p + 5, q, 14, 5, "rgba(0,0,0,.2)");
+        if (v === 1) {
+          X.strokeStyle = "#8a6a43";
+          X.lineWidth = 4;
+          X.beginPath();
+          X.moveTo(p, q);
+          X.quadraticCurveTo(p + 6, q - 26, p + 3, q - 48);
+          X.stroke();
+          X.strokeStyle = "#3b8f3a";
+          X.lineWidth = 3;
+          for (let a = 0; a < 7; a++) {
+            const an = (a / 7) * 6.28;
+            X.beginPath();
+            X.moveTo(p + 3, q - 48);
+            X.quadraticCurveTo(
+              p + 3 + Math.cos(an) * 12,
+              q - 56 + Math.sin(an) * 5,
+              p + 3 + Math.cos(an) * 20,
+              q - 46 + Math.sin(an) * 10,
+            );
+            X.stroke();
+          }
+          E(p + 3, q - 46, 3, 3, "#8a5a2a");
+        } else if (v === 2) {
+          X.fillStyle = "#8fb050";
+          X.fillRect(p - 3, q - 18, 6, 18);
+          for (let a = 0; a < 6; a++) {
+            const an = (a / 6) * 6.28;
+            E(
+              p + Math.cos(an) * 10,
+              q - 22 + Math.sin(an) * 4,
+              12,
+              3.2,
+              a % 2 ? "#4fa63a" : "#5fb843",
+              an,
+            );
+          }
+        } else if (v === 3) {
+          for (let k = 0; k < 7; k++) {
+            const x = p - 11 + k * 3.7,
+              h = 34 + ((k * 7) % 16);
+            X.strokeStyle = k % 2 ? "#c9d46a" : "#9cb552";
+            X.lineWidth = 2.6;
+            X.beginPath();
+            X.moveTo(x, q - (k % 2) * 3);
+            X.lineTo(x + ((k % 3) - 1) * 2, q - h);
+            X.stroke();
+            E(
+              x + ((k % 3) - 1) * 2,
+              q - h + 3,
+              7,
+              2.4,
+              "#3f8f2f",
+              k % 2 ? 0.5 : -0.5,
+            );
+          }
+        } else {
+          X.fillStyle = "#6b4a2a";
+          X.fillRect(p - 3, q - 16, 6, 16);
+          X.fillStyle = t.f >= 0 ? "#3f8f2f" : "#2f7a2c";
+          X.beginPath();
+          X.arc(p, q - 26, 15, 0, 7);
+          X.arc(p - 9, q - 18, 10, 0, 7);
+          X.arc(p + 9, q - 18, 10, 0, 7);
+          X.fill();
+          E(p - 4, q - 31, 8, 6, "rgba(255,255,255,.1)");
+          if (t.f >= 0 && S.ft[t.f] >= 1) {
+            X.fillStyle = "#f4c430";
+            [
+              [-6, -28],
+              [5, -24],
+              [0, -17],
+              [-10, -20],
+            ].forEach((a) => {
+              X.beginPath();
+              X.arc(p + a[0], q + a[1], 3, 0, 7);
+              X.fill();
+            });
+          }
+        }
+      }
+      function draw() {
+        const W = C.width / Z,
+          H = C.height / Z;
+        camX = Math.max(0, Math.min(MW * T - W, S.px - W / 2));
+        camY = Math.max(0, Math.min(MH * T - H, S.py - H / 2));
+        X.setTransform(Z, 0, 0, Z, -camX * Z, -camY * Z);
+        X.fillStyle = "#1d2a12";
+        X.fillRect(camX, camY, W, H);
+        X.drawImage(G, 0, 0);
+        const x0 = Math.max(0, Math.floor(camX / T) - 1),
+          x1 = Math.min(MW - 1, Math.ceil((camX + W) / T)),
+          y0 = Math.max(0, Math.floor(camY / T) - 1),
+          y1 = Math.min(MH - 1, Math.ceil((camY + H) / T)),
+          tm = performance.now() / 1000,
+          L = S.land,
+          vis = (x, y) =>
+            x > camX - 120 &&
+            x < camX + W + 120 &&
+            y > camY - 120 &&
+            y < camY + H + 160;
+        for (let x = L.x - 1; x <= L.x + L.w; x++)
+          if (x * T > camX - T && x * T < camX + W) {
+            fenceH(x * T, (L.y - 1) * T);
+            fenceH(x * T, (L.y + L.h) * T - T + 6);
+          }
+        for (let y = L.y; y < L.y + L.h; y++)
+          if (y * T > camY - T && y * T < camY + H) {
+            fenceV((L.x - 1) * T, y * T);
+            fenceV((L.x + L.w) * T, y * T);
+          }
+        for (let y = y0; y <= y1; y++)
+          for (let x = x0; x <= x1; x++) {
+            const k = x + "," + y,
+              c = S.crops[k];
+            if (S.gh[k]) {
+              X.fillStyle = "rgba(190,230,240,.5)";
+              X.fillRect(x * T, y * T, T, T);
+              X.strokeStyle = "#fff";
+              X.strokeRect(x * T + 0.5, y * T + 0.5, T - 1, T - 1);
+            }
+            if (S.till[k]) {
+              X.fillStyle = c && c.m > 40 ? "#5b3a22" : "#8a5a35";
+              X.fillRect(x * T + 2, y * T + 2, T - 4, T - 4);
+              X.fillStyle = "rgba(0,0,0,.2)";
+              for (let i = 7; i < T - 2; i += 8)
+                X.fillRect(x * T + 3, y * T + i, T - 6, 2);
+            }
+            if (c) {
+              const d = CR[c.t],
+                s = Math.min(3, Math.floor((c.p / d.d) * 4)),
+                cx = x * T + 16,
+                cy = y * T + 26;
+              if (s < 3) {
+                X.strokeStyle = s ? "#3f9a2a" : "#7bc14a";
+                X.lineWidth = 2;
+                for (let i = -1; i <= 1; i++) {
+                  X.beginPath();
+                  X.moveTo(cx + i * 6, cy);
+                  X.lineTo(cx + i * 6 + i * 2, cy - 4 - s * 6);
+                  X.stroke();
+                }
+              } else {
+                X.font = "20px serif";
+                X.textAlign = "center";
+                X.fillText(d.e, cx, cy - 3 + Math.sin(tm * 3 + x) * 1.5);
+              }
+              if (c.m <= 0) {
+                X.fillStyle = "#fc3";
+                X.fillRect(x * T + 25, y * T + 3, 4, 4);
+              }
+            }
+          }
+        S.bl.forEach((b) => {
+          if (!AN[b.t] || !vis(b.x * T, b.y * T)) return;
+          const d = BD[b.t],
+            w = d[2],
+            h = d[3],
+            bx = (b.x + 1) * T,
+            by = (b.y + 2) * T;
+          X.fillStyle = b.t === "duck" ? "#9ab77a" : "#b09a62";
+          X.fillRect(bx, by, (w - 2) * T, (h - 3) * T);
+          X.fillStyle = "rgba(120,90,40,.5)";
+          for (let k = 0; k < 16; k++)
+            X.fillRect(
+              bx + ((k * 53) % ((w - 2) * T - 6)),
+              by + ((k * 37) % ((h - 3) * T - 4)),
+              5,
+              1.5,
+            );
+          if (b.t === "duck")
+            E(
+              (b.x + w / 2) * T,
+              (b.y + h - 2) * T,
+              T * 1.1,
+              T * 0.5,
+              "#5aa0c4",
+            );
+          X.fillStyle = "#6b4a2a";
+          X.fillRect((b.x + w - 2) * T - 6, by + 4, 20, 7);
+        });
+        const os = [];
+        ST.forEach(
+          (o) =>
+            vis(o.x * T, o.y * T) &&
+            os.push([
+              (o.y + o.h) * T,
+              () =>
+                bld(o.x, o.y, o.w, o.h, o.pal, o.ic, o.k === "home" ? "" : o.n),
+            ]),
+        );
+        DH.forEach(
+          (o) =>
+            vis(o.x * T, o.y * T) &&
+            os.push([
+              (o.y + o.h) * T,
+              () => bld(o.x, o.y, o.w, o.h, o.pal, ""),
+            ]),
+        );
+        S.bl.forEach((b) => {
+          if (b.t === "gh" || !vis(b.x * T, b.y * T)) return;
+          const d = BD[b.t];
+          if (AN[b.t]) {
+            const w = d[2],
+              h = d[3],
+              hw = w >= 6 ? 4 : w === 5 ? 3 : 2,
+              ho = (w - hw) >> 1;
+            os.push([
+              (b.y + 2) * T,
+              () => bld(b.x + ho, b.y, hw, 2, APAL[b.t], d[1], AN[b.t].lb),
+            ]);
+            for (let i = 0; i < w; i++)
+              for (let j = 1; j < h; j++) {
+                const c = pc(b, i, j);
+                if (c === "h" || c === "v")
+                  os.push([
+                    (b.y + j + 1) * T - 2,
+                    () =>
+                      (c === "h" ? fenceH : fenceV)(
+                        (b.x + i) * T,
+                        (b.y + j) * T,
+                      ),
+                  ]);
+              }
+            for (let i = 0; i < Math.min(b.n, 12); i++) {
+              const p = animPos(b, i, tm);
+              os.push([
+                p[1],
+                () => drawAn(b.t, p[0], p[1], p[2], tm * 7 + i * 2, i),
+              ]);
+            }
+          } else
+            os.push([
+              (b.y + d[3]) * T,
+              () => bld(b.x, b.y, d[2], d[3], ["#efe6cc", d[5]], d[1]),
+            ]);
+        });
+        TR.forEach(
+          (t) =>
+            vis(t.x * T, t.y * T) && os.push([(t.y + 1) * T, () => tree(t)]),
+        );
+        NPC.forEach(
+          (n) =>
+            vis(n.x, n.y) &&
+            os.push([
+              n.y,
+              () => {
+                person(n.x, n.y, n.o, n.ph, n.mv, n.fx, n.fy, 0);
+                if (Math.hypot(n.x - S.px, n.y - S.py) < 80) {
+                  X.font = "bold 10px sans-serif";
+                  X.textAlign = "center";
+                  X.fillStyle = "#fff";
+                  X.fillText(n.n, n.x, n.y - 46);
+                }
+              },
+            ]),
+        );
+        os.push([S.py, () => person(S.px, S.py, PL, ph, mv, S.fx, S.fy, actT)]);
+        os.sort((a, b) => a[0] - b[0]).forEach((o) => o[1]());
+        if (S.ghost) {
+          const d = BD[S.ghost.t],
+            g = canPlace(S.ghost.t, gp.x, gp.y);
+          X.fillStyle = g ? "rgba(80,255,80,.4)" : "rgba(255,60,60,.45)";
+          X.fillRect(gp.x * T, gp.y * T, d[2] * T, d[3] * T);
+          X.font = "20px serif";
+          X.textAlign = "center";
+          X.fillText(d[1], (gp.x + d[2] / 2) * T, (gp.y + d[3] / 2) * T + 7);
+        } else if (TG) {
+          const tx = Math.floor((S.px + S.fx * 22) / T),
+            ty = Math.floor((S.py - 6 + S.fy * 22) / T);
+          X.strokeStyle = "rgba(255,255,255,.8)";
+          X.lineWidth = 2;
+          X.strokeRect(tx * T + 1, ty * T + 1, T - 2, T - 2);
+          X.fillStyle = "#fff";
+          X.font = "bold 12px sans-serif";
+          X.textAlign = "center";
+          X.fillText("E", S.px, S.py - 46 + Math.sin(tm * 5) * 2);
+        }
+        X.setTransform(1, 0, 0, 1, 0, 0);
+        const h = S.min / 60,
+          a =
+            h < 5
+              ? 0.55
+              : h < 7
+                ? (0.55 * (7 - h)) / 2
+                : h < 18
+                  ? 0
+                  : h < 20
+                    ? (0.55 * (h - 18)) / 2
+                    : 0.55;
+        if (a > 0) {
+          X.fillStyle = `rgba(10,20,60,${a})`;
+          X.fillRect(0, 0, C.width, C.height);
+        }
+        if (S.wx !== "sun") {
+          X.fillStyle =
+            S.wx === "rain" ? "rgba(40,55,75,.25)" : "rgba(70,80,90,.12)";
+          X.fillRect(0, 0, C.width, C.height);
+        }
+        if (S.wx === "rain") {
+          X.strokeStyle = "rgba(190,210,255,.5)";
+          X.lineWidth = 1;
+          X.beginPath();
+          for (let i = 0; i < 70; i++) {
+            const x = Math.random() * C.width,
+              y = Math.random() * C.height;
+            X.moveTo(x, y);
+            X.lineTo(x - 3, y + 12);
+          }
+          X.stroke();
+        }
+      }
+      // ---------- start ----------
+      load(1);
+      rebuild();
+      let last = performance.now();
+      function loop(t) {
+        const dt = Math.min(0.05, (t - last) / 1000);
+        last = t;
+        if (menu.style.display !== "flex") update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) save(1);
+      });
+      onbeforeunload = () => save(1);
+      msg(
+        "Welcome to your village! Walk to your land (north-east of your house) and press E.",
+      );
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>
